@@ -36,7 +36,7 @@ RUN mkdir -p /gen \
  && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /beellama-shim .
 
 # --- Stage 2: drop the shim into the beellama server image ---
-FROM ghcr.io/anbeeld/beellama.cpp:server-cuda13-v0.4.9
+FROM ghcr.io/anbeeld/beellama.cpp:server-cuda13-v0.5.0
 
 COPY --from=builder /beellama-shim /beellama-shim
 COPY run.sh /run.sh
