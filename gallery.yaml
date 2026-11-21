@@ -10,7 +10,7 @@
 
 - name: "beellama"
   description: "beellama.cpp (KVarN KV-cache) LLM backend"
-  uri: "ghcr.io/rafelbev/localai-beellama-backend:v0.1.4"
+  uri: "ghcr.io/rafelbev/localai-beellama-backend:v0.2.0"
   alias: "beellama"
   tags: ["llm", "text-generation"]
-  version: "0.1.4"
+  version: "0.2.0"
