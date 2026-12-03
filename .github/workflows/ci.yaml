@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -38,6 +40,7 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Containers Registry
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -53,6 +56,8 @@ jobs:
           # pushes to GHCR (not Docker Hub).
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             echo "tags=ghcr.io/rafelbev/localai-beellama-backend:$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "tags=localai-beellama-backend:pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
           else
             echo "tags=ghcr.io/rafelbev/localai-beellama-backend:latest" >> "$GITHUB_OUTPUT"
           fi
@@ -61,12 +66,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha
 
       - name: Pull the published image (verifies GHCR read-back)
+        if: github.event_name != 'pull_request'
         run: |
           docker pull "${{ steps.tags.outputs.tags }}"
 
