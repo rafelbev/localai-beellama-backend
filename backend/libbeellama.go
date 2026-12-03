@@ -7,6 +7,9 @@ package main
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include "ggml-backend.h"
+
+static void ggml_backends_init(void) { ggml_backend_load_all(); }
 
 // Use C's default-params constructors to avoid CGO struct-layout bugs.
 static struct llama_model_params* model_default_params_copy(void) {
@@ -92,6 +95,8 @@ func freeSamplerChainParams(p *C.struct_llama_sampler_chain_params) {
 }
 
 // ---- model ----
+
+func init() { C.ggml_backends_init() }
 
 func llamaModelLoadFromFile(path string) (*C.struct_llama_model, error) {
     cPath := C.CString(path)
