@@ -3,6 +3,7 @@ package main
 import (
     "context"
     "fmt"
+    "path/filepath"
     "sync"
 
     "github.com/rafelbev/localai-beellama-backend/backend/pb"
@@ -54,11 +55,18 @@ func (b *cgoBackend) LoadModel(ctx context.Context, req *pb.ModelOptions) (*pb.R
 
     b.freeLocked()
 
-    if req.Model == "" {
+    modelPath := req.ModelFile
+    if modelPath == "" {
+        modelPath = req.Model
+        if !filepath.IsAbs(modelPath) && req.ModelPath != "" {
+            modelPath = filepath.Join(req.ModelPath, modelPath)
+        }
+    }
+    if modelPath == "" {
         return &pb.Result{Message: "no model specified", Success: false}, nil
     }
 
-    model, err := llamaModelLoadFromFile(req.Model)
+    model, err := llamaModelLoadFromFile(modelPath)
     if err != nil {
         return &pb.Result{Message: fmt.Sprintf("load model failed: %v", err), Success: false}, nil
     }
@@ -85,7 +93,7 @@ func (b *cgoBackend) LoadModel(ctx context.Context, req *pb.ModelOptions) (*pb.R
     }
 
     return &pb.Result{
-        Message: fmt.Sprintf("loaded %s (n_ctx=%d)", req.Model, nCtx),
+        Message: fmt.Sprintf("loaded %s (n_ctx=%d)", modelPath, nCtx),
         Success: true,
     }, nil
 }
