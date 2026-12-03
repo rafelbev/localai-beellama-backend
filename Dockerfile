@@ -9,7 +9,7 @@
 # --- Stage 1a: build libllama.so from the fork ---
 FROM debian:bookworm AS libllama
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential cmake git \
+    build-essential cmake git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch v0.5.0 https://github.com/anbeeld/beellama.cpp /src/fork
 WORKDIR /src/fork
