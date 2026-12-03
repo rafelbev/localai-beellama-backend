@@ -2,7 +2,7 @@ package main
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/beellama/include
-#cgo LDFLAGS: -L${SRCDIR}/beellama/build/lib -lllama -lm -lpthread
+#cgo LDFLAGS: -L${SRCDIR}/beellama/build/lib -lggml -lggml-base -lggml-cpu -lllama -lm -lpthread
 #include "llama.h"
 #include <string.h>
 #include <stdlib.h>
