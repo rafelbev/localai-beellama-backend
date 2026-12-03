@@ -1,51 +1,52 @@
-// beellama-shim: a thin LocalAI backend that wraps the bundled llama-server.
-//
-// LocalAI's core dials this process over gRPC (see backend/backend.proto) and
-// drives it with the Backend service. This shim translates the gRPC surface
-// to the llama-server OpenAI-compatible HTTP API and manages exactly one
-// llama-server child process per model load.
 package main
 
 import (
-	"flag"
-	"fmt"
-	"net"
-	"os"
-	"os/signal"
-	"syscall"
+    "context"
+    "flag"
+    "fmt"
+    "net"
+    "os"
+    "os/signal"
+    "syscall"
 
-	"google.golang.org/grpc"
+    "google.golang.org/grpc"
+    "google.golang.org/grpc/reflection"
 
-	pb "github.com/rafelbev/localai-beellama-backend/backend/pb"
+    "github.com/rafelbev/localai-beellama-backend/backend/pb"
 )
 
 func main() {
-	addr := flag.String("addr", "0.0.0.0:50051", "gRPC listen address (host:port)")
-	flag.Parse()
+    addr := flag.String("addr", "127.0.0.1:50051", "listen address")
+    flag.Parse()
 
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "beellama-shim: listen on %s: %v\n", *addr, err)
-		os.Exit(1)
-	}
+    b := newCgoBackend()
 
-	srv := grpc.NewServer()
-	b := newShimBackend()
-	pb.RegisterBackendServer(srv, b)
+    lis, err := net.Listen("tcp", *addr)
+    if err != nil {
+        fmt.Fprintln(os.Stderr, "listen:", err)
+        os.Exit(1)
+    }
 
-	// Shut the child down (and stop serving) on SIGTERM/SIGINT.
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	go func() {
-		<-stop
-		fmt.Fprintln(os.Stderr, "beellama-shim: shutting down")
-		b.Shutdown()
-		srv.GracefulStop()
-	}()
+    s := grpc.NewServer()
+    pb.RegisterBackendServer(s, b)
+    reflection.Register(s)
 
-	fmt.Fprintf(os.Stderr, "beellama-shim: serving gRPC on %s\n", *addr)
-	if err := srv.Serve(ln); err != nil {
-		fmt.Fprintf(os.Stderr, "beellama-shim: serve: %v\n", err)
-		os.Exit(1)
-	}
+    ctx, cancel := context.WithCancel(context.Background())
+    defer cancel()
+    go func() {
+        sig := make(chan os.Signal, 1)
+        signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+        <-sig
+        cancel()
+    }()
+
+    go func() {
+        <-ctx.Done()
+        s.GracefulStop()
+    }()
+
+    if err := s.Serve(lis); err != nil {
+        fmt.Fprintln(os.Stderr, "serve:", err)
+        os.Exit(1)
+    }
 }

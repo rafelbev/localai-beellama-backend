@@ -3,11 +3,8 @@
 #
 # LocalAI's core executes this script with `--addr <host:port>` and the working
 # directory set to the backend dir (the directory containing this script). The
-# shim binary lives alongside this script, so we exec it directly, forwarding
-# all arguments.
-#
-# The shim then spawns the bundled llama-server (at app/llama-server, relative
-# to this dir) and serves the LocalAI Backend gRPC interface on the given addr.
+# backend binary lives alongside this script, so we exec it directly, forwarding
+# all arguments. It links libllama directly (no llama-server subprocess).
 
 set -eu
 

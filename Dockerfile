@@ -2,48 +2,52 @@
 
 # beellama LocalAI backend image.
 #
-# Stage 1 builds the thin Go gRPC shim (a static binary) from the LocalAI
-# backend.proto. Stage 2 drops the shim + run.sh + metadata.json into the
-# published beellama server image, which already ships the llama-server
-# binary and all CUDA/CPU runtime.
-#
-# The resulting image's root is what LocalAI extracts into the backend dir:
-#   /run.sh          entry point (LocalAI execs it with --addr <host:port>)
-#   /beellama-shim   the gRPC shim binary
-#   /metadata.json   minimal install metadata (LocalAI rewrites at install)
-#   /app/llama-server  the bundled server the shim spawns
+# Stage 1 builds libllama.so from the beellama fork (anbeeld/beellama.cpp,
+# v0.5.0) and the Go backend (CGO, links libllama). Stage 2 drops the binary +
+# libllama.so + run.sh + metadata.json into the published beellama server image.
 
-# --- Stage 1: build the Go shim (static binary) ---
-FROM golang:1.27-alpine AS builder
+# --- Stage 1a: build libllama.so from the fork ---
+FROM debian:bookworm AS libllama
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake git \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch v0.5.0 https://github.com/anbeeld/beellama.cpp /src/fork
+WORKDIR /src/fork
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=ON \
+    -DBUILD_TESTS=OFF -DBUILD_TOOLS=OFF -DBUILD_EXAMPLES=OFF \
+    -DBUILD_SERVER=OFF -DBUILD_APP=OFF -DBUILD_UI=OFF -DBUILD_COMMON=OFF \
+    -DBUILD_CUDA=OFF -DBUILD_VULKAN=OFF \
+    -DUSE_OPENSSL=OFF \
+    -DCMAKE_INSTALL_PREFIX=/install \
+ && cmake --build build --target llama -j"$(nproc)"
 
-# protoc + the Go gRPC codegen plugins.
-RUN apk add --no-cache protoc
+# --- Stage 1b: build the Go backend ---
+FROM golang:1.27-bookworm AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends protoc gcc g++ make && rm -rf /var/lib/apt/lists/*
 RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.34.1 \
  && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.4.0
 ENV PATH=/root/go/bin:$PATH
 
 WORKDIR /src
 COPY backend/ ./
-# Generate the pb package, resolve deps, build a static binary.
-# protoc-gen-go emits into a nested dir derived from go_package, so we
-# generate into /gen and flatten the .go files into ./pb/ (package name is
-# already `pb` from the go_package leaf).
+COPY --from=libllama /src/fork/include/ ./beellama/include/
+COPY --from=libllama /src/fork/build/lib/ ./beellama/build/lib/
 RUN mkdir -p /gen \
  && protoc --go_out=/gen --go-grpc_out=/gen backend.proto \
  && mkdir -p pb \
  && find /gen -name '*.go' -exec cp {} pb/ \; \
  && go mod tidy \
- && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /beellama-shim .
+ && go build -ldflags="-s -w" -o /beellama-shim .
 
-# --- Stage 2: drop the shim into the beellama server image ---
+# --- Stage 2: drop the binary into the beellama server image ---
 FROM ghcr.io/anbeeld/beellama.cpp:server-cuda13-v0.5.0
 
 COPY --from=builder /beellama-shim /beellama-shim
+COPY --from=libllama /src/fork/build/lib/libllama.so* /usr/local/lib/
+RUN ldconfig && chmod +x /beellama-shim
 COPY run.sh /run.sh
 COPY metadata.json /metadata.json
-RUN chmod +x /run.sh /beellama-shim
+RUN chmod +x /run.sh
 
-# Override the base image's default entrypoint (which runs llama-server in
-# router mode) so LocalAI's run.sh contract is honored: the shim is the
-# process LocalAI starts, and it spawns the bundled llama-server itself.
 ENTRYPOINT ["/run.sh"]
