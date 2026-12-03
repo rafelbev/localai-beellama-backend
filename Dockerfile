@@ -32,6 +32,7 @@ ENV PATH=/root/go/bin:$PATH
 WORKDIR /src
 COPY backend/ ./
 COPY --from=libllama /src/fork/include/ ./beellama/include/
+COPY --from=libllama /src/fork/ggml/include/ ./beellama/include/
 COPY --from=libllama /src/fork/build/bin/libllama.so* ./beellama/build/lib/
 RUN mkdir -p /gen \
  && protoc --go_out=/gen --go-grpc_out=/gen backend.proto \
