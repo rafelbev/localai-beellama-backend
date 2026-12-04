@@ -69,8 +69,8 @@ jobs:
           load: ${{ github.event_name == 'pull_request' }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha
+          cache-from: type=gha,mode=max
+          cache-to: type=gha,mode=max
 
       - name: Pull the published image (verifies GHCR read-back)
         if: github.event_name != 'pull_request'
