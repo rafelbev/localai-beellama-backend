@@ -386,7 +386,12 @@ func llamaTokenize(vocab *C.struct_llama_vocab, text string, addSpecial, parseSp
     // first pass: determine n_tokens
     nTokens := C.llama_tokenize(vocab, cText, C.int32_t(nText), nil, 0, C.bool(addSpecial), C.bool(parseSpecial))
     if nTokens < 0 {
-        return nil, errf("llama_tokenize failed (%d)", int(nTokens))
+        // llama_tokenize returns the required token count as a negative value
+        // when the output buffer is too small / nil.
+        nTokens = -nTokens
+    }
+    if nTokens == 0 {
+        return nil, nil
     }
     nTok := int(nTokens)
     tokSlice := make([]C.llama_token, nTok)

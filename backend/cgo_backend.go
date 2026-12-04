@@ -152,27 +152,22 @@ func (b *cgoBackend) Predict(ctx context.Context, req *pb.PredictOptions) (*pb.R
 
     if req.Temperature > 0 {
         smpl := llamaSamplerInitTemp(req.Temperature)
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     if req.TopK > 0 {
         smpl := llamaSamplerInitTopK(int32(req.TopK))
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     if req.TopP > 0 && req.TopP < 1.0 {
         smpl := llamaSamplerInitTopP(req.TopP, 1)
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     if req.MinP > 0 {
         smpl := llamaSamplerInitMinP(req.MinP, 1)
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     distSmpl := llamaSamplerInitDist(uint32(req.Seed))
-    llamaSamplerChainAdd(chain, distSmpl)
-    llamaSamplerFree(distSmpl)
+    llamaSamplerChainAdd(chain, distSmpl) // chain owns the sampler
 
     output := make([]int32, 0, maxTokens)
     eos := llamaVocabEos(b.vocab)
