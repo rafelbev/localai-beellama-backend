@@ -7,7 +7,7 @@
 # libllama.so + run.sh + metadata.json into the published beellama server image.
 
 # --- Stage 1a: build libllama.so from the fork ---
-FROM debian:bookworm AS libllama
+FROM debian:trixie AS libllama
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
