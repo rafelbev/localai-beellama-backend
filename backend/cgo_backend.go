@@ -152,42 +152,34 @@ func (b *cgoBackend) Predict(ctx context.Context, req *pb.PredictOptions) (*pb.R
 
     if req.Temperature > 0 {
         smpl := llamaSamplerInitTemp(req.Temperature)
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     if req.TopK > 0 {
         smpl := llamaSamplerInitTopK(int32(req.TopK))
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     if req.TopP > 0 && req.TopP < 1.0 {
         smpl := llamaSamplerInitTopP(req.TopP, 1)
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     if req.MinP > 0 {
         smpl := llamaSamplerInitMinP(req.MinP, 1)
-        llamaSamplerChainAdd(chain, smpl)
-        llamaSamplerFree(smpl)
+        llamaSamplerChainAdd(chain, smpl) // chain owns the sampler
     }
     distSmpl := llamaSamplerInitDist(uint32(req.Seed))
-    llamaSamplerChainAdd(chain, distSmpl)
-    llamaSamplerFree(distSmpl)
+    llamaSamplerChainAdd(chain, distSmpl) // chain owns the sampler
 
     output := make([]int32, 0, maxTokens)
     eos := llamaVocabEos(b.vocab)
     curPos := int32(len(tokens))
 
     for i := 0; i < maxTokens; i++ {
-        idx := int32(len(tokens) - 1)
-        if i > 0 {
-            idx = curPos - 1
-        }
-
-        token := llamaSamplerSample(chain, b.ctx, idx)
+        // idx indexes ctx->output_ids (only the flagged last token), not the batch position; -1 = last output
+        token := llamaSamplerSample(chain, b.ctx, -1)
         if !req.IgnoreEOS && token == eos {
             break
         }
+        llamaSamplerAccept(chain, token)
 
         output = append(output, token)
 
@@ -239,8 +231,7 @@ func (b *cgoBackend) Embedding(ctx context.Context, req *pb.PredictOptions) (*pb
         return &pb.EmbeddingResult{}, nil
     }
 
-    idx := int32(len(tokens) - 1)
-    emb := llamaGetEmbeddingsSlice(b.model, b.ctx, idx)
+    emb := llamaGetEmbeddingsSlice(b.model, b.ctx, -1)
 
     llamaSetEmbeddings(b.ctx, false)
 

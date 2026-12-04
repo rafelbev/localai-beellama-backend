@@ -194,6 +194,7 @@ func llamaBatchSetTokens(b *C.struct_llama_batch, tokens []int32, positions []in
     tokSlice := unsafe.Slice((*C.llama_token)(b.token), n)
     posSlice := unsafe.Slice((*C.llama_pos)(b.pos), n)
     nSeqIdSlice := unsafe.Slice((*C.int32_t)(b.n_seq_id), n)
+    logitsSlice := unsafe.Slice((*C.int8_t)(b.logits), n)
     for i := 0; i < n; i++ {
         tokSlice[i] = C.llama_token(tokens[i])
         posSlice[i] = C.llama_pos(positions[i])
@@ -201,7 +202,10 @@ func llamaBatchSetTokens(b *C.struct_llama_batch, tokens []int32, positions []in
         seqIdArray := unsafe.Slice(b.seq_id, n)
         seqIdPtr := seqIdArray[i]
         unsafe.Slice(seqIdPtr, 1)[0] = C.llama_seq_id(0)
+        logitsSlice[i] = C.int8_t(0)
     }
+    // only the last token needs logits/embeddings output
+    logitsSlice[n-1] = C.int8_t(1)
     b.n_tokens = C.int32_t(n)
 }
 
@@ -215,6 +219,7 @@ func llamaBatchSetSingleToken(b *C.struct_llama_batch, token int32, pos int32) {
     seqIdArray := unsafe.Slice(b.seq_id, 1)
     seqIdPtr := seqIdArray[0]
     unsafe.Slice(seqIdPtr, 1)[0] = C.llama_seq_id(0)
+    unsafe.Slice((*C.int8_t)(b.logits), 1)[0] = C.int8_t(1)
     b.n_tokens = C.int32_t(1)
 }
 
@@ -386,7 +391,12 @@ func llamaTokenize(vocab *C.struct_llama_vocab, text string, addSpecial, parseSp
     // first pass: determine n_tokens
     nTokens := C.llama_tokenize(vocab, cText, C.int32_t(nText), nil, 0, C.bool(addSpecial), C.bool(parseSpecial))
     if nTokens < 0 {
-        return nil, errf("llama_tokenize failed (%d)", int(nTokens))
+        // llama_tokenize returns the required token count as a negative value
+        // when the output buffer is too small / nil.
+        nTokens = -nTokens
+    }
+    if nTokens == 0 {
+        return nil, nil
     }
     nTok := int(nTokens)
     tokSlice := make([]C.llama_token, nTok)

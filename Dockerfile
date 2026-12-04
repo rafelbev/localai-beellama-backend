@@ -33,7 +33,7 @@ WORKDIR /src
 COPY backend/ ./
 COPY --from=libllama /src/fork/include/ ./beellama/include/
 COPY --from=libllama /src/fork/ggml/include/ ./beellama/include/
-COPY --from=libllama /src/fork/build/bin/lib*.so* ./beellama/build/lib/
+COPY --from=libllama /src/fork/build/bin/ ./beellama/build/lib/
 RUN mkdir -p /gen \
  && protoc --go_out=/gen --go-grpc_out=/gen backend.proto \
  && mkdir -p pb \
@@ -45,7 +45,7 @@ RUN mkdir -p /gen \
 FROM ghcr.io/anbeeld/beellama.cpp:server-cuda13-v0.5.0
 
 COPY --from=builder /beellama-shim /beellama-shim
-COPY --from=libllama /src/fork/build/bin/lib*.so* /usr/local/lib/
+COPY --from=libllama /src/fork/build/bin/ /usr/local/lib/
 RUN ldconfig && chmod +x /beellama-shim
 COPY run.sh /run.sh
 COPY metadata.json /metadata.json
